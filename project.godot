@@ -1,0 +1,14 @@
+; Engine configuration file.
+
+config_version=5
+
+[application]
+
+config/name="inter_dvd_module_tests"
+config/features=PackedStringArray("4.4", "Forward Plus")
+
+[blazium]
+
+inter_dvd/project="res://examples/inter_dvd_project.tres"
+inter_dvd/default_region_mask=1
+inter_dvd/default_parental_level=1

@@ -1,0 +1,63 @@
+[gd_resource type="InterDVDProject" load_steps=16 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/menu.tscn" id="1_dhvoh"]
+[ext_resource type="PackedScene" path="res://scenes/scene_scroll.tscn" id="2_21mut"]
+[ext_resource type="PackedScene" path="res://scenes/scene_two.tscn" id="3_tvnqs"]
+
+[sub_resource type="InterDVDButton" id="InterDVDButton_qr6uo"]
+control_path = NodePath("Play")
+highlight = Rect2(80, 200, 240, 60)
+
+[sub_resource type="InterDVDCell" id="InterDVDCell_0ofa5"]
+packed_scene = ExtResource("1_dhvoh")
+duration_sec = 4.0
+
+[sub_resource type="InterDVDMenu" id="InterDVDMenu_wobjr"]
+resource_name = "Menu"
+buttons = Array[InterDVDButton]([SubResource("InterDVDButton_qr6uo")])
+cell = SubResource("InterDVDCell_0ofa5")
+
+[sub_resource type="InterDVDButton" id="InterDVDButton_n0gsw"]
+target = 2
+control_path = NodePath("NextScene")
+highlight = Rect2(400, 390, 280, 60)
+
+[sub_resource type="InterDVDCell" id="InterDVDCell_v7gpx"]
+packed_scene = ExtResource("2_21mut")
+duration_sec = 8.0
+
+[sub_resource type="InterDVDPGC" id="InterDVDPGC_xaum6"]
+resource_name = "Scene One"
+cells = Array[InterDVDCell]([SubResource("InterDVDCell_v7gpx")])
+buttons = Array[InterDVDButton]([SubResource("InterDVDButton_n0gsw")])
+
+[sub_resource type="InterDVDButton" id="InterDVDButton_4sgqs"]
+target = 3
+control_path = NodePath("Menu")
+highlight = Rect2(80, 390, 200, 60)
+
+[sub_resource type="InterDVDButton" id="InterDVDButton_cp8nu"]
+control_path = NodePath("Replay")
+highlight = Rect2(400, 390, 240, 60)
+
+[sub_resource type="InterDVDCell" id="InterDVDCell_28iqq"]
+packed_scene = ExtResource("3_tvnqs")
+duration_sec = 6.0
+
+[sub_resource type="InterDVDPGC" id="InterDVDPGC_dfo08"]
+resource_name = "Scene Two"
+cells = Array[InterDVDCell]([SubResource("InterDVDCell_28iqq")])
+buttons = Array[InterDVDButton]([SubResource("InterDVDButton_4sgqs"), SubResource("InterDVDButton_cp8nu")])
+
+[sub_resource type="InterDVDCell" id="InterDVDCell_l6bkw"]
+packed_scene = ExtResource("1_dhvoh")
+duration_sec = 4.0
+
+[sub_resource type="InterDVDPGC" id="InterDVDPGC_2afrn"]
+resource_name = "Menu"
+cells = Array[InterDVDCell]([SubResource("InterDVDCell_l6bkw")])
+buttons = Array[InterDVDButton]([SubResource("InterDVDButton_qr6uo")])
+
+[resource]
+titles = Array[InterDVDPGC]([SubResource("InterDVDPGC_xaum6"), SubResource("InterDVDPGC_dfo08"), SubResource("InterDVDPGC_2afrn")])
+menus = Array[InterDVDMenu]([SubResource("InterDVDMenu_wobjr")])

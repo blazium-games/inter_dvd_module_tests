@@ -1,0 +1,78 @@
+[gd_scene load_steps=3 format=3 uid="uid://interdvdscene200"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_menu"]
+bg_color = Color(1, 0.85, 0.1, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_again"]
+bg_color = Color(0.7, 0.9, 1, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[node name="SceneTwo" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_right = 720.0
+offset_bottom = 480.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="BG" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.29, 0.063, 0.157, 1)
+
+[node name="Panel" type="ColorRect" parent="."]
+layout_mode = 0
+offset_left = 180.0
+offset_top = 80.0
+offset_right = 540.0
+offset_bottom = 240.0
+color = Color(0.2, 0.85, 0.2, 1)
+
+[node name="Title" type="Label" parent="Panel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_font_sizes/font_size = 48
+text = "SCENE TWO"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Menu" type="Button" parent="."]
+layout_mode = 0
+offset_left = 80.0
+offset_top = 390.0
+offset_right = 280.0
+offset_bottom = 450.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_font_sizes/font_size = 28
+theme_override_styles/normal = SubResource("StyleBoxFlat_menu")
+text = "MENU"
+
+[node name="Replay" type="Button" parent="."]
+layout_mode = 0
+offset_left = 400.0
+offset_top = 390.0
+offset_right = 640.0
+offset_bottom = 450.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_font_sizes/font_size = 24
+theme_override_styles/normal = SubResource("StyleBoxFlat_again")
+text = "SCENE ONE"
+
+[node name="BGM" type="AudioStreamPlayer" parent="."]
+autoplay = true
