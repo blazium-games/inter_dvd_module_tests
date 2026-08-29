@@ -47,11 +47,11 @@ function Resolve-Vlc {
     return $null
 }
 
-function Resolve-IsoTool {
-    if ($env:ISO_TOOL -and (Test-Path $env:ISO_TOOL)) {
-        return $env:ISO_TOOL
+function Resolve-Toolchain {
+    if ($env:BLAZIUM_TOOLCHAIN -and (Test-Path $env:BLAZIUM_TOOLCHAIN)) {
+        return $env:BLAZIUM_TOOLCHAIN
     }
-    foreach ($name in @("oscdimg", "mkisofs", "genisoimage")) {
+    foreach ($name in @("blazium-toolchain", "blazium-toolchain.exe")) {
         $cmd = Get-Command $name -ErrorAction SilentlyContinue
         if ($cmd) {
             return $cmd.Source
@@ -75,28 +75,36 @@ function Get-MpegDurationSec {
     return $last / 90000.0
 }
 
-function Resolve-Ffmpeg {
-    if ($env:FFMPEG_EXE -and (Test-Path $env:FFMPEG_EXE)) {
-        return $env:FFMPEG_EXE
-    }
-    $cmd = Get-Command ffmpeg -ErrorAction SilentlyContinue
-    if ($cmd) {
-        return $cmd.Source
-    }
-    return $null
-}
-
 $TestProject = if ($env:TEST_PROJECT) { $env:TEST_PROJECT } else { Split-Path $PSScriptRoot -Parent }
 $BlaziumExe = Resolve-BlaziumExe
 if (-not $BlaziumExe) {
     Write-Error "Blazium editor binary not found. Set BLAZIUM_EXE to the editor tests console executable."
 }
+$Toolchain = Resolve-Toolchain
+if (-not $Toolchain) {
+    Write-Error "blazium-toolchain not found. Set BLAZIUM_TOOLCHAIN or put blazium-toolchain on PATH."
+}
 
 Write-Host "=== Interactive DVD Module Validation Gate ===" -ForegroundColor Cyan
-Write-Host "Editor:  $BlaziumExe" -ForegroundColor DarkGray
-Write-Host "Project: $TestProject" -ForegroundColor DarkGray
+Write-Host "Editor:    $BlaziumExe" -ForegroundColor DarkGray
+Write-Host "Project:   $TestProject" -ForegroundColor DarkGray
+Write-Host "Toolchain: $Toolchain" -ForegroundColor DarkGray
 
-Write-Host "[1/5] C++ unit tests..." -ForegroundColor Yellow
+Write-Host "[1/7] Toolchain interdvd setup + env..." -ForegroundColor Yellow
+$setupExit = Invoke-Logged $Toolchain @("interdvd", "setup")
+if ($setupExit -ne 0) {
+    Write-Error "blazium-toolchain interdvd setup failed with exit code $setupExit"
+}
+$envJson = & $Toolchain --json interdvd env 2>&1 | Out-String
+$envDoc = $envJson | ConvertFrom-Json
+if (-not $envDoc.FFMPEG -or -not (Test-Path $envDoc.FFMPEG)) {
+    Write-Error "interdvd env --json did not return a usable FFMPEG path. Output: $envJson"
+}
+if ($envDoc.ISO_TOOL -ne "builtin" -or $envDoc.SCHEMA -ne "blazium.interdvd.meta/v1") {
+    Write-Error "interdvd env missing ISO_TOOL=builtin or SCHEMA. Output: $envJson"
+}
+
+Write-Host "[2/7] C++ unit tests..." -ForegroundColor Yellow
 $doctestCwd = Join-Path $env:TEMP "blazium_module_doctest"
 New-Item -ItemType Directory -Force -Path $doctestCwd | Out-Null
 $cppExit = Invoke-Logged $BlaziumExe @("--headless", "--test", "--test-case=*[InterDVD]*") $doctestCwd
@@ -104,7 +112,7 @@ if ($cppExit -ne 0) {
     Write-Error "InterDVD C++ tests failed with exit code $cppExit"
 }
 
-Write-Host "[2/5] Autowork GDScript suite..." -ForegroundColor Yellow
+Write-Host "[3/7] Autowork GDScript suite..." -ForegroundColor Yellow
 $awExit = Invoke-Logged $BlaziumExe @("--headless", "--path", $TestProject, "--script", "res://run_tests.gd")
 if ($awExit -ne 0) {
     Write-Error "Autowork GDScript suite failed with exit code $awExit"
@@ -114,13 +122,13 @@ $tmpDir = Join-Path $TestProject "tmp"
 $exportDir = Join-Path $TestProject "export"
 New-Item -ItemType Directory -Force -Path $tmpDir, $exportDir | Out-Null
 
-Write-Host "[3/5] Write starter InterDVDProject..." -ForegroundColor Yellow
+Write-Host "[4/7] Write starter InterDVDProject..." -ForegroundColor Yellow
 $writeExit = Invoke-Logged $BlaziumExe @("--headless", "--path", $TestProject, "--script", "res://tools/write_starter_project.gd")
 if ($writeExit -ne 0) {
     Write-Error "write_starter_project.gd failed with exit code $writeExit"
 }
 
-Write-Host "[4/5] Author VIDEO_TS folder and Zip..." -ForegroundColor Yellow
+Write-Host "[5/7] Author VIDEO_TS folder and Zip..." -ForegroundColor Yellow
 $disc = Join-Path $exportDir "disc"
 $env:INTER_DVD_EXPORT_DIR = $disc
 $folderExit = Invoke-Logged $BlaziumExe @("--headless", "--path", $TestProject, "--script", "res://tools/export_disc.gd")
@@ -274,33 +282,64 @@ try {
     if (($names | Where-Object { $_ -match 'VIDEO_TS/VIDEO_TS\.IFO$' }).Count -eq 0) {
         Write-Error ("ZIP is missing VIDEO_TS/VIDEO_TS.IFO. Entries: " + ($names -join ", "))
     }
+    if (($names | Where-Object { $_ -match 'disc\.interdvd\.json$' }).Count -eq 0) {
+        Write-Error ("ZIP is missing disc.interdvd.json. Entries: " + ($names -join ", "))
+    }
+    if (($names | Where-Object { $_ -match 'README\.TXT$' -or $_ -match 'README\.txt$' }).Count -eq 0) {
+        Write-Error ("ZIP is missing extras README. Entries: " + ($names -join ", "))
+    }
 } finally {
     $archive.Dispose()
 }
 
-$isoTool = Resolve-IsoTool
-if ($isoTool) {
-    Write-Host "Optional ISO export via $isoTool..." -ForegroundColor Yellow
-    $iso = Join-Path $exportDir "inter_dvd_module_tests.iso"
-    $isoName = [IO.Path]::GetFileName($isoTool).ToLowerInvariant()
-    $isoArgs = @()
-    if ($isoName -match "mkisofs|genisoimage") {
-        $isoArgs = @("-dvd-video", "-V", "INTERDVDTESTS", "-o", $iso, $disc)
-    } else {
-        $isoArgs = @("-u2", "-lINTERDVDTESTS", $disc, $iso)
-    }
-    $isoExit = Invoke-Logged $isoTool $isoArgs
-    if ($isoExit -ne 0) {
-        Write-Error "ISO tool failed with exit code $isoExit"
-    }
-    if (-not (Test-Path $iso) -or ((Get-Item $iso).Length -lt 1024)) {
-        Write-Error "ISO export did not write a disc image."
-    }
-} else {
-    Write-Warning "ISO_TOOL not set and oscdimg/mkisofs not on PATH; skip ISO export."
+$metaPath = Join-Path $disc "disc.interdvd.json"
+if (-not (Test-Path $metaPath)) {
+    Write-Error "Missing $metaPath"
+}
+$metaDoc = Get-Content -Raw $metaPath | ConvertFrom-Json
+if ($metaDoc.schema -ne "blazium.interdvd.meta/v1") {
+    Write-Error "disc.interdvd.json schema is '$($metaDoc.schema)'"
+}
+if ($metaDoc.volume -ne "INTERDVDTESTS") {
+    Write-Error "disc.interdvd.json volume is '$($metaDoc.volume)', expected INTERDVDTESTS"
+}
+if (-not (Test-Path (Join-Path $disc "README.TXT")) -and -not (Test-Path (Join-Path $disc "README.txt"))) {
+    Write-Error "Folder export is missing extras README.TXT"
+}
+if (-not (Test-Path (Join-Path $disc "pc_note.txt"))) {
+    Write-Error "Folder export is missing extras_dir file pc_note.txt"
 }
 
-Write-Host "[5/5] VLC menu + PLAY activate..." -ForegroundColor Yellow
+Write-Host "[6/7] Toolchain ISO + editor --export-release..." -ForegroundColor Yellow
+$iso = Join-Path $exportDir "disc.iso"
+if (Test-Path $iso) {
+    Remove-Item -Force $iso
+}
+$isoOut = & $Toolchain --json interdvd iso --dir $disc --out $iso --meta $metaPath --write-meta $metaPath 2>&1 | Out-String
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "blazium-toolchain interdvd iso failed ($LASTEXITCODE): $isoOut"
+}
+if (-not (Test-Path $iso) -or ((Get-Item $iso).Length -lt 1024)) {
+    Write-Error "Toolchain ISO export did not write a disc image."
+}
+$isoDoc = $isoOut | ConvertFrom-Json
+if ($isoDoc.format -ne "iso9660+udf") {
+    Write-Error "ISO JSON format is '$($isoDoc.format)'"
+}
+if (-not $isoDoc.extras) {
+    Write-Error "ISO JSON is missing extras. Output: $isoOut"
+}
+
+$isoExport = Join-Path $exportDir "inter_dvd_module_tests.iso"
+$expExit = Invoke-Logged $BlaziumExe @("--headless", "--path", $TestProject, "--export-release", "Windows Interactive DVD ISO", $isoExport)
+if ($expExit -ne 0) {
+    Write-Error "Editor --export-release ISO preset failed with exit code $expExit"
+}
+if (-not (Test-Path $isoExport) -or ((Get-Item $isoExport).Length -lt 1024)) {
+    Write-Error "Editor ISO export did not write a disc image."
+}
+
+Write-Host "[7/7] VLC menu + PLAY activate..." -ForegroundColor Yellow
 $vlc = Resolve-Vlc
 if (-not $vlc) {
     Write-Warning "VLC not found; skip playback. Set VLC_EXE to enable."

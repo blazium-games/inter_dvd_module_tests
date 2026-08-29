@@ -10,6 +10,20 @@ func _initialize() -> void:
 	if dest.is_empty():
 		dest = ProjectSettings.globalize_path("res://export/disc")
 	DirAccess.make_dir_recursive_absolute(dest)
-	var ffmpeg := OS.get_environment("FFMPEG_EXE")
-	var err := InterDVDIfoWriter.write_video_ts(dest, project, true, ffmpeg, true)
-	quit(0 if err == OK else 1)
+	var err := InterDVDIfoWriter.write_video_ts(dest, project, true)
+	if err != OK:
+		quit(1)
+		return
+	var meta := dest.path_join("disc.interdvd.json")
+	if not FileAccess.file_exists(meta):
+		err = InterDVDIfoWriter.write_disc_meta(meta, project)
+		if err != OK:
+			quit(1)
+			return
+	if OS.get_environment("INTER_DVD_ISO").is_empty():
+		quit(0)
+		return
+	var iso := OS.get_environment("INTER_DVD_ISO")
+	var args := InterDVDIfoWriter.toolchain_iso_args(dest, iso, meta)
+	print("toolchain iso args: ", args)
+	quit(0)

@@ -94,6 +94,17 @@ func _initialize() -> void:
 	var project := InterDVDProject.new()
 	project.region_mask = 1
 	project.parental_level = 1
+	project.volume_id = "INTERDVDTESTS"
+	project.disc_title = "InterDVD Module Tests"
+	project.publisher = "Blazium"
+	project.author = "QA"
+	project.studio = "Blazium Games"
+	project.website = "https://blazium.app"
+	project.version = "1.0"
+	project.license = "MIT"
+	project.readme = "InterDVD module test disc"
+	project.extras_dir = "res://extras"
+	project.extras = PackedStringArray(["res://extras/README.txt:README.TXT"])
 	project.titles = [scene1, scene2, menu_title]
 	project.menus = [menu]
 

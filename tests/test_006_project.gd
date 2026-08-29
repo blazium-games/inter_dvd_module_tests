@@ -57,11 +57,14 @@ func test_add_title_from_video() -> void:
 	assert_eq(title.cells.size(), 1)
 	assert_eq(title.cells[0].source_path, "res://video/clip.mpg")
 
-func test_iso_tool_args() -> void:
-	var mkisofs: PackedStringArray = InterDVDIfoWriter.iso_tool_args("mkisofs", "My Disc!", "work", "out.iso")
-	assert_true(mkisofs.has("-dvd-video"))
-	assert_true(mkisofs.has("MY_DISC"))
-	assert_true(mkisofs.has("out.iso"))
-	var oscdimg: PackedStringArray = InterDVDIfoWriter.iso_tool_args("oscdimg", "Vol", "work", "out.iso")
-	assert_true(oscdimg.has("-u2"))
-	assert_true(oscdimg.has("-lVOL"))
+func test_toolchain_iso_args() -> void:
+	var args: PackedStringArray = InterDVDIfoWriter.toolchain_iso_args("work", "out.iso", "work/disc.interdvd.json")
+	assert_true(args.has("interdvd"))
+	assert_true(args.has("iso"))
+	assert_true(args.has("--dir"))
+	assert_true(args.has("out.iso"))
+	assert_true(args.has("--meta"))
+	assert_true(args.has("--write-meta"))
+	assert_true(args.has("--json"))
+	assert_false(args.has("-dvd-video"))
+	assert_false(args.has("-u2"))

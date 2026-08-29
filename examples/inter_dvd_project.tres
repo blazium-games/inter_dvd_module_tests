@@ -59,5 +59,16 @@ cells = Array[InterDVDCell]([SubResource("InterDVDCell_l6bkw")])
 buttons = Array[InterDVDButton]([SubResource("InterDVDButton_qr6uo")])
 
 [resource]
+volume_id = "INTERDVDTESTS"
+disc_title = "InterDVD Module Tests"
+extras = PackedStringArray("res://extras/README.txt:README.TXT")
+extras_dir = "res://extras"
+license = "MIT"
+readme = "InterDVD module test disc"
+publisher = "Blazium"
+author = "QA"
+studio = "Blazium Games"
+website = "https://blazium.app"
+version = "1.0"
 titles = Array[InterDVDPGC]([SubResource("InterDVDPGC_xaum6"), SubResource("InterDVDPGC_dfo08"), SubResource("InterDVDPGC_2afrn")])
 menus = Array[InterDVDMenu]([SubResource("InterDVDMenu_wobjr")])
