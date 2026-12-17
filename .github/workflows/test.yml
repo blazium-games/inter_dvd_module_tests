@@ -1,0 +1,134 @@
+name: InterDVD Module Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      blazium_ref:
+        description: "Blazium engine git ref override for all branches"
+        required: false
+        default: ""
+        type: string
+      blazium_43_ref:
+        description: "Blazium 4.3 (blazium-dev) git ref override"
+        required: false
+        default: ""
+        type: string
+      blazium_48_ref:
+        description: "Blazium 4.8 (blazium_4.8) git ref override"
+        required: false
+        default: ""
+        type: string
+
+concurrency:
+  group: inter_dvd_module_tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build Windows editor and run InterDVD suites (${{ matrix.blazium_branch }})
+    runs-on: windows-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        blazium_branch:
+          - blazium-dev
+          - blazium_4.8
+    steps:
+      - name: Checkout test project
+        uses: actions/checkout@v4
+
+      - name: Checkout Blazium engine
+        uses: actions/checkout@v4
+        with:
+          repository: blazium-games/blazium
+          ref: ${{ matrix.blazium_branch == 'blazium-dev' && (github.event.inputs.blazium_43_ref || github.event.inputs.blazium_ref || 'blazium-dev') || (github.event.inputs.blazium_48_ref || github.event.inputs.blazium_ref || 'blazium_4.8') }}
+          path: blazium
+          submodules: recursive
+
+      - name: Keep engine checkout out of project scan
+        shell: pwsh
+        run: New-Item -ItemType File -Force -Path blazium/.gdignore | Out-Null
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install SCons
+        run: python -m pip install scons zstandard
+
+      - name: Cache SCons build objects
+        uses: actions/cache@v4
+        with:
+          path: blazium/.scons_cache
+          key: scons-win-${{ matrix.blazium_branch }}-inter_dvd-${{ hashFiles('blazium/SConstruct', 'blazium/modules/inter_dvd/**') }}
+          restore-keys: |
+            scons-win-${{ matrix.blazium_branch }}-inter_dvd-
+            scons-win-${{ matrix.blazium_branch }}-
+
+      - name: Build Windows editor with inter_dvd and Autowork
+        working-directory: blazium
+        shell: pwsh
+        run: |
+          $extra = @()
+          if ("${{ matrix.blazium_branch }}" -eq "blazium_4.8") { $extra += "accesskit=no" }
+          python -m SCons platform=windows target=editor debug_symbols=no tests=no d3d12=no windows_subsystem=console module_autowork_enabled=yes module_inter_dvd_enabled=yes @extra cache_path=.scons_cache cache_limit=5 redirect_build_objects=no -j4
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Export editor paths
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path "blazium/bin" -Filter "blazium.windows.editor*.exe" | Sort-Object { if ($_.Name -match 'console') { 0 } else { 1 } } | Select-Object -First 1
+          if (-not $exe) { Get-ChildItem -Path "blazium/bin" | Out-String | Write-Host; throw "Windows editor binary not found under blazium/bin" }
+          "BLAZIUM_EXE=$($exe.FullName)" >> $env:GITHUB_ENV
+          "TEST_PROJECT=$($env:GITHUB_WORKSPACE)" >> $env:GITHUB_ENV
+
+      - name: Run InterDVD Autowork suites
+        shell: pwsh
+        timeout-minutes: 30
+        run: |
+          New-Item -ItemType Directory -Force -Path results | Out-Null
+          $logOut = "results/stdout.log"
+          $logErr = "results/stderr.log"
+          $proc = Start-Process -FilePath $env:BLAZIUM_EXE -ArgumentList @("--headless", "--editor", "--path", $env:TEST_PROJECT, "-s", "run_tests.gd", "--aw-junit=results/junit.xml") -NoNewWindow -PassThru -RedirectStandardOutput $logOut -RedirectStandardError $logErr
+          $summarySeenAt = $null
+          while (-not $proc.HasExited) {
+            Start-Sleep -Seconds 2
+            if ((Test-Path $logOut) -and ($null -eq $summarySeenAt)) {
+              $txt = Get-Content $logOut -Raw -ErrorAction SilentlyContinue
+              if ($txt -and $txt.Contains("AUTOWORK TEST SUMMARY")) {
+                $summarySeenAt = Get-Date
+              }
+            }
+            if ($null -ne $summarySeenAt -and ((Get-Date) - $summarySeenAt).TotalSeconds -ge 15) {
+              Write-Host "Headless editor did not exit within 15s after AUTOWORK TEST SUMMARY; terminating."
+              Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+              break
+            }
+          }
+          $proc.WaitForExit(5000) | Out-Null
+          if (Test-Path $logOut) { Get-Content $logOut }
+          if (Test-Path $logErr) { Get-Content $logErr }
+          $outText = if (Test-Path $logOut) { Get-Content $logOut -Raw } else { "" }
+          if (-not $outText.Contains("AUTOWORK TEST SUMMARY")) {
+            throw "Autowork runner did not produce AUTOWORK TEST SUMMARY (exit=$($proc.ExitCode))"
+          }
+          if ($outText -notmatch 'Failing Asserts:\s*(None!|0)(\r?\n|$)') {
+            throw "Autowork runner reported failing asserts"
+          }
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: inter_dvd-results-${{ matrix.blazium_branch }}
+          path: results/
+          if-no-files-found: ignore
